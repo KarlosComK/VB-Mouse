@@ -57,8 +57,11 @@ class OverlayService : Service() {
             val action = event.actionMasked
             val button = event.actionButton
             val state = event.buttonState
-            val dx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
-            val dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
+            val axisDx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
+            val axisDy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
+            // Under pointer capture the relative movement is also exposed via getX/getY.
+            val dx = if (axisDx != 0f) axisDx else event.x
+            val dy = if (axisDy != 0f) axisDy else event.y
 
             // Both callbacks may report the same event; deliver it only once.
             val key = "${event.eventTime}:$action:$button:$dx:$dy"
@@ -343,9 +346,11 @@ class OverlayService : Service() {
         if (cameraActive) return
 
         // Keep it tiny: a fullscreen capture window would swallow Roblox's mouse.
+        // Keep FLAG_NOT_FOCUSABLE so the keyboard (WASD) stays with Roblox.
         params.width = 8
         params.height = 8
-        params.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+        params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
         try {
             windowManager.updateViewLayout(view, params)
@@ -360,9 +365,12 @@ class OverlayService : Service() {
         dragging = false
 
         view.post {
-            view.requestFocus()
             try {
+                // No requestFocus(): taking focus would steal WASD from Roblox.
                 view.requestPointerCapture()
+                if (!view.hasPointerCapture()) {
+                    toast(getString(R.string.pointer_capture_failed))
+                }
             } catch (t: Throwable) {
                 toast("Pointer capture failed: ${t.message}")
             }
@@ -398,8 +406,15 @@ class OverlayService : Service() {
     private fun startCameraDrag() {
         if (!cameraActive || dragging) return
         dragging = true
+        // Non-primary buttons use ACTION_BUTTON_PRESS/RELEASE, with the button
+        // encoded in the action's high bits (getActionButton()).
         injector?.inject(
-            encodeInput(MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_SECONDARY, true),
+            encodeInput(
+                MotionEvent.ACTION_BUTTON_PRESS,
+                MotionEvent.BUTTON_SECONDARY,
+                true,
+                MotionEvent.BUTTON_SECONDARY
+            ),
             virtualX,
             virtualY
         )
@@ -409,7 +424,12 @@ class OverlayService : Service() {
         if (!dragging) return
         dragging = false
         injector?.inject(
-            encodeInput(MotionEvent.ACTION_UP, MotionEvent.BUTTON_SECONDARY, true),
+            encodeInput(
+                MotionEvent.ACTION_BUTTON_RELEASE,
+                0,
+                true,
+                MotionEvent.BUTTON_SECONDARY
+            ),
             virtualX,
             virtualY
         )
@@ -433,7 +453,12 @@ class OverlayService : Service() {
             // the physical screen edge.
             if (dragging) {
                 injector?.inject(
-                    encodeInput(MotionEvent.ACTION_UP, MotionEvent.BUTTON_SECONDARY, true),
+                    encodeInput(
+                        MotionEvent.ACTION_BUTTON_RELEASE,
+                        0,
+                        true,
+                        MotionEvent.BUTTON_SECONDARY
+                    ),
                     virtualX,
                     virtualY
                 )
@@ -442,7 +467,12 @@ class OverlayService : Service() {
             virtualY = screenH * 0.5f
             if (dragging) {
                 injector?.inject(
-                    encodeInput(MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_SECONDARY, true),
+                    encodeInput(
+                        MotionEvent.ACTION_BUTTON_PRESS,
+                        MotionEvent.BUTTON_SECONDARY,
+                        true,
+                        MotionEvent.BUTTON_SECONDARY
+                    ),
                     virtualX,
                     virtualY
                 )

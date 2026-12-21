@@ -42,6 +42,8 @@ object TouchInjector {
             val action = decodeAction(packedAction)
             val buttons = decodeButtons(packedAction)
             val mouse = isMouseInput(packedAction)
+            // ACTION_BUTTON_PRESS/RELEASE carry which button changed in bits 16..23.
+            val eventAction = action or (decodeActionButton(packedAction) shl 16)
 
             val now = SystemClock.uptimeMillis()
             if (action == MotionEvent.ACTION_DOWN || downTime == 0L) {
@@ -62,7 +64,7 @@ object TouchInjector {
             val event = MotionEvent.obtain(
                 downTime,
                 now,
-                action,
+                eventAction,
                 1,                                  // pointerCount
                 arrayOf(properties),
                 arrayOf(coords),

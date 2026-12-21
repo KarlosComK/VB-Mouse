@@ -40,6 +40,7 @@
     <string name="injector_ready">Injetor pronto</string>
     <string name="camera_locked">Câmera ativa — segure o botão direito para girar</string>
     <string name="camera_free">Cursor livre</string>
+    <string name="pointer_capture_failed">Captura de ponteiro não concedida</string>
 
     <string name="notification_title">VB Mouse ativo</string>
     <string name="notification_text">Captura de ponteiro para câmera infinita</string>

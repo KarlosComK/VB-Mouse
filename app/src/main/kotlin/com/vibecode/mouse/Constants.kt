@@ -30,14 +30,24 @@ private const val ACTION_BITS = 0xFF
 private const val BUTTON_SHIFT = 8
 private const val BUTTON_BITS = 0xFF
 private const val MOUSE_FLAG = 1 shl 16
+private const val ACTION_BUTTON_SHIFT = 17
+private const val ACTION_BUTTON_BITS = 0xFF
 
-fun encodeInput(action: Int, buttonState: Int = 0, mouse: Boolean = false): Int =
+fun encodeInput(
+    action: Int,
+    buttonState: Int = 0,
+    mouse: Boolean = false,
+    actionButton: Int = 0
+): Int =
     (action and ACTION_BITS) or
         ((buttonState and BUTTON_BITS) shl BUTTON_SHIFT) or
-        (if (mouse) MOUSE_FLAG else 0)
+        (if (mouse) MOUSE_FLAG else 0) or
+        ((actionButton and ACTION_BUTTON_BITS) shl ACTION_BUTTON_SHIFT)
 
 fun decodeAction(packed: Int): Int = packed and ACTION_BITS
 
 fun decodeButtons(packed: Int): Int = (packed shr BUTTON_SHIFT) and BUTTON_BITS
+
+fun decodeActionButton(packed: Int): Int = (packed shr ACTION_BUTTON_SHIFT) and ACTION_BUTTON_BITS
 
 fun isMouseInput(packed: Int): Boolean = packed and MOUSE_FLAG != 0
