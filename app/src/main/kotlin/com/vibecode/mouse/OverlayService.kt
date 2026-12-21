@@ -43,6 +43,13 @@ class OverlayService : Service() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    private val buttonWatcher = object : Runnable {
+        override fun run() {
+            ensureToggleButton()
+            mainHandler.postDelayed(this, 2_000L)
+        }
+    }
+
     private var mode = MODE_SHIZUKU
     private var sensitivity = 1.5f
     private var cameraActive = false
@@ -60,10 +67,24 @@ class OverlayService : Service() {
             return
         }
 
-        val buttonSize = (48 * resources.displayMetrics.density).toInt()
+        ensureToggleButton()
+        mainHandler.postDelayed(buttonWatcher, 2_000L)
+    }
+
+    /** Re-creates the floating button if the window was removed or the game covered it. */
+    private fun ensureToggleButton() {
+        if (!Settings.canDrawOverlays(this)) return
+        val current = toggleButton
+        if (current != null && current.isAttachedToWindow) return
+        if (current != null) {
+            runCatching { windowManager.removeViewImmediate(current) }
+            toggleButton = null
+        }
+
+        val buttonSize = (56 * resources.displayMetrics.density).toInt()
         val button = Button(this).apply {
             text = "◉"
-            textSize = 18f
+            textSize = 20f
             isAllCaps = false
             setBackgroundResource(R.drawable.bg_toggle)
             setOnClickListener { toggleCamera() }
@@ -77,16 +98,15 @@ class OverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
-            x = 12
-            y = 12
+            x = 16
+            y = 72
         }
 
         try {
             windowManager.addView(button, params)
             toggleButton = button
         } catch (t: Throwable) {
-            toast("Overlay failed: ${t.message}")
-            stopSelf()
+            android.util.Log.w(TAG, "Cannot add toggle button: ${t.message}")
         }
     }
 
@@ -96,13 +116,15 @@ class OverlayService : Service() {
             sensitivity = it.getFloatExtra(EXTRA_SENSITIVITY, 1.5f).coerceIn(0.1f, 5.0f)
         }
         refreshScreenSize()
+        ensureToggleButton()
         startAsForeground()
 
         when (mode) {
             MODE_ROOT -> connectRootInjector()
             else -> connectShizukuInjector()
         }
-        return START_NOT_STICKY
+        // If Realme UI kills the service while Roblox is loading, let Android recreate it.
+        return START_STICKY
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -235,7 +257,7 @@ class OverlayService : Service() {
                 NotificationChannel(
                     CHANNEL_ID,
                     getString(R.string.channel_name),
-                    NotificationManager.IMPORTANCE_LOW
+                    NotificationManager.IMPORTANCE_HIGH
                 )
             )
         }
@@ -275,6 +297,7 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        mainHandler.removeCallbacks(buttonWatcher)
         deactivateCamera()
         injector?.destroy()
         injector = null
