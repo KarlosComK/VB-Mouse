@@ -1,11 +1,13 @@
 package com.vibecode.mouse
 
 import android.Manifest
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
 import android.provider.Settings
 import android.widget.Button
 import android.widget.RadioGroup
@@ -27,6 +29,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnAuth: Button
     private lateinit var btnStart: Button
     private lateinit var btnStop: Button
+    private lateinit var btnDiag: Button
     private lateinit var seekSensitivity: SeekBar
     private lateinit var textSensitivity: TextView
     private lateinit var textStatus: TextView
@@ -52,6 +55,7 @@ class MainActivity : AppCompatActivity() {
         btnAuth = findViewById(R.id.btnAuth)
         btnStart = findViewById(R.id.btnStart)
         btnStop = findViewById(R.id.btnStop)
+        btnDiag = findViewById(R.id.btnDiag)
         seekSensitivity = findViewById(R.id.seekSensitivity)
         textSensitivity = findViewById(R.id.textSensitivity)
         textStatus = findViewById(R.id.textStatus)
@@ -94,6 +98,14 @@ class MainActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
+
+        btnDiag.setOnClickListener {
+            AlertDialog.Builder(this)
+                .setTitle("Diagnóstico do mouse")
+                .setMessage(Diag.read())
+                .setPositiveButton("Fechar", null)
+                .show()
+        }
 
         btnStart.setOnClickListener { startOverlay() }
         btnStop.setOnClickListener {
@@ -150,6 +162,21 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startOverlay() {
+        Diag.clear()
+
+        val powerManager = getSystemService(POWER_SERVICE) as PowerManager
+        if (!powerManager.isIgnoringBatteryOptimizations(packageName)) {
+            try {
+                startActivity(
+                    Intent(
+                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:$packageName")
+                    )
+                )
+            } catch (_: Throwable) {
+            }
+        }
+
         if (!Settings.canDrawOverlays(this)) {
             toast(getString(R.string.overlay_permission_required))
             startActivity(

@@ -236,6 +236,11 @@ class OverlayService : Service() {
             .setSmallIcon(R.drawable.ic_stat)
             .setContentIntent(openApp)
             .setOngoing(true)
+            .setAutoCancel(false)
+            .setPriority(Notification.PRIORITY_MAX)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setShowWhen(false)
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {

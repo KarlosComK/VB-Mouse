@@ -68,9 +68,11 @@ object VirtualMouse {
             output!!.flush()
             Thread.sleep(400)
             Log.i(TAG, "UHID virtual mouse created")
+            Diag.write("UHID: criado OK")
             true
         } catch (t: Throwable) {
             Log.e(TAG, "Cannot create UHID virtual mouse", t)
+            Diag.write("UHID: FALHOU -> ${t.javaClass.simpleName}: ${t.message}")
             try { output?.close() } catch (_: Throwable) {}
             output = null
             false

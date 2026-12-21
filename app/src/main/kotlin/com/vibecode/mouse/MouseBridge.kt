@@ -69,8 +69,10 @@ object MouseBridge {
 
     private fun readLoop() {
         val paths = findMouseDevices()
+        Diag.write("evdev: ${paths.joinToString()}")
         if (paths.isEmpty()) {
             android.util.Log.e(TAG, "No mouse found in /dev/input")
+            Diag.write("evdev: nenhum mouse encontrado")
             running = false
             VirtualMouse.close()
             return
@@ -198,8 +200,10 @@ object MouseBridge {
             method.isAccessible = true
             method.invoke(im, id, enabled)
             android.util.Log.i(TAG, "setInputDeviceEnabled($id, $enabled) ok")
+            Diag.write("device $id -> enabled=$enabled OK")
         } catch (t: Throwable) {
             android.util.Log.w(TAG, "setInputDeviceEnabled($id, $enabled) failed: ${t.message}")
+            Diag.write("device $id -> enabled=$enabled FALHOU: ${t.javaClass.simpleName}: ${t.message}")
         }
     }
 

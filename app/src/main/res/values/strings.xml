@@ -17,6 +17,7 @@
 
     <string name="start_service">Iniciar</string>
     <string name="stop_service">Parar</string>
+    <string name="diagnostic_button">Ver diagnóstico do mouse</string>
     <string name="service_started">Serviço iniciado</string>
     <string name="service_stopped">Serviço parado</string>
 

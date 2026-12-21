@@ -117,6 +117,13 @@
                 android:text="@string/stop_service" />
         </LinearLayout>
 
+        <Button
+            android:id="@+id/btnDiag"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="@string/diagnostic_button" />
+
         <TextView
             android:id="@+id/textStatus"
             android:layout_width="match_parent"
