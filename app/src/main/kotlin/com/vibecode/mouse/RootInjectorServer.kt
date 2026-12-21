@@ -1,11 +1,11 @@
 package com.vibecode.mouse
 
 import android.util.Log
+import android.net.LocalServerSocket
+import android.net.LocalSocket
 import java.io.DataInputStream
 import java.io.EOFException
 import java.io.File
-import java.net.LocalServerSocket
-import java.net.LocalSocket
 
 /**
  * Entry point launched by libsu through:

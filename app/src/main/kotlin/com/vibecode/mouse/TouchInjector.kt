@@ -1,8 +1,8 @@
 package com.vibecode.mouse
 
-import android.hardware.input.InputDevice
 import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
 import android.view.InputEvent
 import android.view.MotionEvent
 import java.lang.reflect.Method
@@ -38,7 +38,7 @@ object TouchInjector {
 
     /** mode 0 == INPUT_EVENT_INJECTION_SYNC_NONE (asynchronous, lowest latency). */
     @Synchronized
-    fun inject(action: Int, x: Float, y: Float) {
+    fun inject(action: Int, posX: Float, posY: Float) {
         try {
             ensureInitialized()
             val now = SystemClock.uptimeMillis()
@@ -46,31 +46,41 @@ object TouchInjector {
                 downTime = now
             }
 
+            // PointerProperties is the public way to force TOOL_TYPE_FINGER.
+            val properties = MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = MotionEvent.TOOL_TYPE_FINGER
+            }
+            val coords = MotionEvent.PointerCoords().apply {
+                x = posX
+                y = posY
+                pressure = 1f
+                size = 1f
+            }
+
             val event = MotionEvent.obtain(
                 downTime,
                 now,
                 action,
-                x,
-                y,
-                1f,      // pressure
-                1f,      // size
-                0,       // metaState
-                1f,      // xPrecision
-                1f,      // yPrecision
-                0,       // deviceId
-                0,       // edgeFlags
+                1,                                  // pointerCount
+                arrayOf(properties),
+                arrayOf(coords),
+                0,                                  // metaState
+                0,                                  // buttonState
+                1f,                                 // xPrecision
+                1f,                                 // yPrecision
+                0,                                  // deviceId
+                0,                                  // edgeFlags
                 InputDevice.SOURCE_TOUCHSCREEN,
-                0        // displayId
+                0                                   // displayId
             )
-            // Roblox must see a finger drag, never a mouse cursor.
-            event.setToolType(0, MotionEvent.TOOL_TYPE_FINGER)
             try {
                 injectMethod?.invoke(inputManager, event, 0)
             } finally {
                 event.recycle()
             }
         } catch (t: Throwable) {
-            Log.e(TAG, "injectInputEvent failed (action=$action x=$x y=$y)", t)
+            Log.e(TAG, "injectInputEvent failed (action=$action x=$posX y=$posY)", t)
         }
     }
 

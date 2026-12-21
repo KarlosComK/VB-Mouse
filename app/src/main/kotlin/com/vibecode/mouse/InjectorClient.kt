@@ -1,11 +1,11 @@
 package com.vibecode.mouse
 
+import android.net.LocalSocket
+import android.net.LocalSocketAddress
 import android.os.IBinder
 import android.util.Log
 import java.io.DataOutputStream
 import java.io.IOException
-import java.net.LocalSocket
-import java.net.LocalSocketAddress
 
 interface InjectorClient {
     fun inject(action: Int, x: Float, y: Float)
@@ -33,7 +33,7 @@ class ShizukuInjectorClient(binder: IBinder) : InjectorClient {
     }
 }
 
-/** Root path: 12 binary bytes [Int action, Float x, Float y] over a LocalSocket. */
+/** Root path: 12 binary bytes [Int action, Float x, Float y] over an Android LocalSocket. */
 class RootInjectorClient(private val filesystemPath: String) : InjectorClient {
 
     private var socket: LocalSocket? = null
@@ -42,33 +42,31 @@ class RootInjectorClient(private val filesystemPath: String) : InjectorClient {
 
     /** Must be called off the main thread; retries while app_process boots. */
     fun connect(): Boolean {
-        repeat(30) {
-            LocalSocket().let { candidate ->
-                try {
-                    candidate.connect(
-                        LocalSocketAddress(SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT)
-                    )
-                    socket = candidate
-                    output = DataOutputStream(candidate.outputStream)
-                    Log.i(TAG, "Connected to root injector (abstract socket)")
-                    return true
-                } catch (_: IOException) {
-                    try { candidate.close() } catch (_: IOException) {}
-                }
+        for (attempt in 0 until 30) {
+            var candidate = LocalSocket()
+            try {
+                candidate.connect(
+                    LocalSocketAddress(SOCKET_NAME, LocalSocketAddress.Namespace.ABSTRACT)
+                )
+                socket = candidate
+                output = DataOutputStream(candidate.outputStream)
+                Log.i(TAG, "Connected to root injector (abstract socket)")
+                return true
+            } catch (_: IOException) {
+                try { candidate.close() } catch (_: IOException) {}
             }
 
-            LocalSocket().let { candidate ->
-                try {
-                    candidate.connect(
-                        LocalSocketAddress(filesystemPath, LocalSocketAddress.Namespace.FILESYSTEM)
-                    )
-                    socket = candidate
-                    output = DataOutputStream(candidate.outputStream)
-                    Log.i(TAG, "Connected to root injector (filesystem socket)")
-                    return true
-                } catch (_: IOException) {
-                    try { candidate.close() } catch (_: IOException) {}
-                }
+            candidate = LocalSocket()
+            try {
+                candidate.connect(
+                    LocalSocketAddress(filesystemPath, LocalSocketAddress.Namespace.FILESYSTEM)
+                )
+                socket = candidate
+                output = DataOutputStream(candidate.outputStream)
+                Log.i(TAG, "Connected to root injector (filesystem socket)")
+                return true
+            } catch (_: IOException) {
+                try { candidate.close() } catch (_: IOException) {}
             }
 
             try {
