@@ -27,7 +27,7 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
 5. Use o botão discreto no topo, **Alt esquerdo** ou **Esc** para ativar/desativar o modo câmera.
 6. Com a câmera ativa, **segure o botão direito do mouse** para girar: quando o cursor virtual chega perto da borda, o arrasto é reiniciado no centro, permitindo giros contínuos de 360°. O **botão esquerdo** é reencaminhado ao Roblox normalmente.
 
-> No Roblox em modo mouse/teclado (cursor visível, sem joystick na tela), o jogo usa eventos de `SOURCE_MOUSE`, não toques. O `requestPointerCapture()` do Android falha nesse cenário sem roubar o foco (e, com foco, quebra o WASD). Por isso o MouseBridge lê o mouse diretamente do `evdev` no processo privilegiado e reinjeta eventos `SOURCE_MOUSE` + `ACTION_BUTTON_PRESS/RELEASE` com `BUTTON_SECONDARY`, reiniciando o arrasto no centro antes da borda. O dispositivo físico é desativado enquanto o modo está ativo e restaurado ao parar.
+> No Roblox em modo mouse/teclado (cursor visível, sem joystick na tela), o jogo usa eventos de mouse, não toques. O `requestPointerCapture()` falha nesse cenário sem roubar o foco (e, com foco, quebra o WASD). O MouseBridge lê o mouse diretamente do `evdev` no processo privilegiado, desativa o dispositivo físico e reinjeta os deltas como `SOURCE_MOUSE_RELATIVE` (8194) com `ACTION_BUTTON_PRESS/RELEASE` + `BUTTON_SECONDARY`. Como não existe posição absoluta do cursor, o limite de borda do Roblox desaparece. O dispositivo físico é restaurado ao parar.
 
 ## Arquitetura
 
@@ -38,7 +38,7 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
 | `RootInjectorServer.kt` | Entry point `main()` executado por `app_process` via `Shell.cmd` da libsu |
 | `InjectorClient.kt` | Cliente Binder (Shizuku) e cliente `LocalSocket` 12 bytes (Root) |
 | `TouchInjector.kt` | Reflexão em `InputManager.injectInputEvent` com modo assíncrono `0` |
-| `MouseBridge.kt` | Lê o mouse em `/dev/input/event*`, desativa o dispositivo físico e reinjeta com wrap infinito (sem `requestPointerCapture`, então o WASD continua indo para o Roblox) |
+| `MouseBridge.kt` | Lê o mouse em `/dev/input/event*`, desativa o dispositivo físico e reinjeta os deltas como `SOURCE_MOUSE_RELATIVE` (sem posição absoluta, logo sem borda de tela) |
 | `OverlayService.kt` | Overlay com botão discreto; envia `CTRL_SCREEN/START/STOP` ao processo privilegiado |
 
 ### IPC Root

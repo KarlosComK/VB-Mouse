@@ -10,10 +10,13 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Reads the physical mouse directly from evdev in the privileged process and
- * re-injects it with an infinite-wrap right-button drag. No pointer capture,
- * so Roblox keeps keyboard focus (WASD) and the app controls the only mouse
- * events the game receives (the real device is disabled while active).
+ * Reads the physical mouse from evdev in the privileged process, disables the
+ * real mouse device and re-injects its movement as SOURCE_MOUSE_RELATIVE events
+ * with relative X/Y deltas. Because there is no absolute cursor position, the
+ * Roblox "screen edge" limit simply does not exist anymore.
+ *
+ * No pointer capture and no window focus are involved, so WASD keeps reaching
+ * Roblox normally.
  */
 object MouseBridge {
 
@@ -31,11 +34,8 @@ object MouseBridge {
     private var worker: Thread? = null
 
     private var sensitivity = 1.5f
-    private var screenW = 0
-    private var screenH = 0
+    private var mouseDeviceId = -1
 
-    private var virtualX = 0f
-    private var virtualY = 0f
     private var dragging = false
 
     private val disabledIds = ArrayList<Int>()
@@ -43,28 +43,19 @@ object MouseBridge {
 
     fun handleControl(code: Int, x: Float, y: Float) {
         when (code) {
-            CTRL_SCREEN -> {
-                screenW = x.toInt()
-                screenH = y.toInt()
-            }
-
             CTRL_START -> start(x)
-
             CTRL_STOP -> stop()
         }
     }
 
     @Synchronized
     private fun start(sens: Float) {
-        if (running || screenW <= 0 || screenH <= 0) return
+        if (running) return
         sensitivity = sens.coerceIn(0.1f, 5.0f)
-        virtualX = screenW * 0.5f
-        virtualY = screenH * 0.5f
         dragging = false
         running = true
-
         worker = Thread({ readLoop() }, "vb-evdev").apply { start() }
-        android.util.Log.i(TAG, "MouseBridge started (${screenW}x${screenH}, ${sensitivity}x)")
+        android.util.Log.i(TAG, "MouseBridge started (${sensitivity}x, relative mouse)")
     }
 
     @Synchronized
@@ -80,11 +71,11 @@ object MouseBridge {
     private fun readLoop() {
         val paths = findMouseDevices()
         if (paths.isEmpty()) {
-            android.util.Log.e(TAG, "No evdev mouse device found")
+            android.util.Log.e(TAG, "No mouse found in /dev/input")
             running = false
             return
         }
-
+        mouseDeviceId = findMouseDeviceId()
         disableMouseDevices()
 
         val is64 = System.getProperty("os.arch")?.contains("64") == true
@@ -130,12 +121,10 @@ object MouseBridge {
                             BTN_LEFT -> if (value == 1) primaryClick()
                         }
 
-                        EV_SYN -> {
-                            if (pendingDx != 0f || pendingDy != 0f) {
-                                move(pendingDx, pendingDy)
-                                pendingDx = 0f
-                                pendingDy = 0f
-                            }
+                        EV_SYN -> if (pendingDx != 0f || pendingDy != 0f) {
+                            move(pendingDx, pendingDy)
+                            pendingDx = 0f
+                            pendingDy = 0f
                         }
                     }
                 }
@@ -168,9 +157,7 @@ object MouseBridge {
                     }
 
                     line.isBlank() -> {
-                        if (hasRel && !hasAbs && eventName != null) {
-                            result.add("/dev/input/$eventName")
-                        }
+                        if (hasRel && !hasAbs && eventName != null) result.add("/dev/input/$eventName")
                         hasRel = false
                         hasAbs = false
                         eventName = null
@@ -187,14 +174,37 @@ object MouseBridge {
     private fun getInputManager(): Any? {
         if (inputManager != null) return inputManager
         try {
-            val clazz = Class.forName("android.hardware.input.InputManager")
-            val getInstance = clazz.getDeclaredMethod("getInstance")
-            getInstance.isAccessible = true
-            inputManager = getInstance.invoke(null)
+            // Use the real system binder instead of the hidden InputManager API.
+            val service = Class.forName("android.os.ServiceManager")
+                .getMethod("getService", String::class.java)
+                .invoke(null, "input") as? android.os.IBinder ?: return null
+            inputManager = Class.forName("android.hardware.input.IInputManager\$Stub")
+                .getMethod("asInterface", android.os.IBinder::class.java)
+                .invoke(null, service)
         } catch (t: Throwable) {
-            android.util.Log.e(TAG, "InputManager reflection failed", t)
+            android.util.Log.e(TAG, "IInputManager unavailable", t)
         }
         return inputManager
+    }
+
+    private fun findMouseDeviceId(): Int {
+        try {
+            val im = getInputManager() ?: return -1
+            val ids = im.javaClass.getMethod("getInputDeviceIds").invoke(im) as? IntArray ?: return -1
+            val getDevice = im.javaClass.getMethod("getInputDevice", Int::class.javaPrimitiveType)
+            val supportsSource = InputDevice::class.java.getMethod(
+                "supportsSource",
+                Int::class.javaPrimitiveType
+            )
+            for (id in ids) {
+                val device = getDevice.invoke(im, id) ?: continue
+                val mouse = supportsSource.invoke(device, InputDevice.SOURCE_MOUSE) as? Boolean ?: false
+                if (mouse) return id
+            }
+        } catch (t: Throwable) {
+            android.util.Log.e(TAG, "Cannot find mouse device id", t)
+        }
+        return -1
     }
 
     private fun setDeviceEnabled(id: Int, enabled: Boolean) {
@@ -208,7 +218,7 @@ object MouseBridge {
             method.isAccessible = true
             method.invoke(im, id, enabled)
         } catch (t: Throwable) {
-            android.util.Log.w(TAG, "setInputDeviceEnabled($id, $enabled) unavailable: ${t.message}")
+            android.util.Log.w(TAG, "setInputDeviceEnabled unavailable: ${t.message}")
         }
     }
 
@@ -217,11 +227,8 @@ object MouseBridge {
         try {
             val im = getInputManager() ?: return
             val ids = im.javaClass.getMethod("getInputDeviceIds").invoke(im) as? IntArray ?: return
-            val getDevice = im.javaClass.getMethod(
-                "getInputDevice",
-                Int::class.javaPrimitiveType
-            )
-            val supportsSource = Class.forName("android.view.InputDevice").getMethod(
+            val getDevice = im.javaClass.getMethod("getInputDevice", Int::class.javaPrimitiveType)
+            val supportsSource = InputDevice::class.java.getMethod(
                 "supportsSource",
                 Int::class.javaPrimitiveType
             )
@@ -243,67 +250,47 @@ object MouseBridge {
         disabledIds.clear()
     }
 
-    private fun raw(action: Int, buttons: Int, button: Int, x: Float, y: Float) {
+    private fun raw(action: Int, buttonState: Int, actionButton: Int, x: Float, y: Float) {
         TouchInjector.injectRaw(
-            encodeInput(action, buttons, true, button),
+            encodeInput(
+                action = action,
+                buttonState = buttonState,
+                mouse = true,
+                actionButton = actionButton,
+                relative = true
+            ),
             x,
-            y
+            y,
+            mouseDeviceId
         )
     }
 
     private fun beginDrag() {
         if (dragging) return
         dragging = true
-        raw(
-            MotionEvent.ACTION_BUTTON_PRESS,
-            MotionEvent.BUTTON_SECONDARY,
-            MotionEvent.BUTTON_SECONDARY,
-            virtualX,
-            virtualY
-        )
+        raw(MotionEvent.ACTION_BUTTON_PRESS, MotionEvent.BUTTON_SECONDARY, MotionEvent.BUTTON_SECONDARY, 0f, 0f)
     }
 
     private fun endDrag() {
         if (!dragging) return
         dragging = false
-        raw(MotionEvent.ACTION_BUTTON_RELEASE, 0, MotionEvent.BUTTON_SECONDARY, virtualX, virtualY)
+        raw(MotionEvent.ACTION_BUTTON_RELEASE, 0, MotionEvent.BUTTON_SECONDARY, 0f, 0f)
     }
 
+    /** Relative deltas: no absolute position, therefore no screen edge. */
     private fun move(dx: Float, dy: Float) {
-        virtualX += dx * sensitivity
-        virtualY += dy * sensitivity
-
-        val margin = 80f
-        if (virtualX < margin || virtualX > screenW - margin ||
-            virtualY < margin || virtualY > screenH - margin
-        ) {
-            if (dragging) {
-                raw(
-                    MotionEvent.ACTION_BUTTON_RELEASE,
-                    0,
-                    MotionEvent.BUTTON_SECONDARY,
-                    virtualX,
-                    virtualY
-                )
-            }
-            virtualX = screenW * 0.5f
-            virtualY = screenH * 0.5f
-            if (dragging) {
-                raw(
-                    MotionEvent.ACTION_BUTTON_PRESS,
-                    MotionEvent.BUTTON_SECONDARY,
-                    MotionEvent.BUTTON_SECONDARY,
-                    virtualX,
-                    virtualY
-                )
-            }
-        } else if (dragging) {
-            raw(MotionEvent.ACTION_MOVE, MotionEvent.BUTTON_SECONDARY, 0, virtualX, virtualY)
-        }
+        val buttonState = if (dragging) MotionEvent.BUTTON_SECONDARY else 0
+        raw(
+            MotionEvent.ACTION_MOVE,
+            buttonState,
+            0,
+            dx * sensitivity,
+            dy * sensitivity
+        )
     }
 
     private fun primaryClick() {
-        raw(MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_PRIMARY, 0, virtualX, virtualY)
-        raw(MotionEvent.ACTION_UP, 0, 0, virtualX, virtualY)
+        raw(MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_PRIMARY, 0, 0f, 0f)
+        raw(MotionEvent.ACTION_UP, 0, 0, 0f, 0f)
     }
 }

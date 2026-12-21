@@ -46,12 +46,13 @@ object TouchInjector {
 
     /** mode 0 == INPUT_EVENT_INJECTION_SYNC_NONE (asynchronous, lowest latency). */
     @Synchronized
-    fun injectRaw(packedAction: Int, posX: Float, posY: Float) {
+    fun injectRaw(packedAction: Int, posX: Float, posY: Float, deviceId: Int = 0) {
         try {
             ensureInitialized()
             val action = decodeAction(packedAction)
             val buttons = decodeButtons(packedAction)
             val mouse = isMouseInput(packedAction)
+            val relative = isRelativeInput(packedAction)
             // ACTION_BUTTON_PRESS/RELEASE carry which button changed in bits 16..23.
             val eventAction = action or (decodeActionButton(packedAction) shl 16)
 
@@ -82,9 +83,13 @@ object TouchInjector {
                 buttons,                            // buttonState
                 1f,                                 // xPrecision
                 1f,                                 // yPrecision
-                0,                                  // deviceId
+                if (deviceId >= 0) deviceId else 0,  // deviceId
                 0,                                  // edgeFlags
-                if (mouse) InputDevice.SOURCE_MOUSE else InputDevice.SOURCE_TOUCHSCREEN,
+                when {
+                    mouse && relative -> InputDevice.SOURCE_MOUSE_RELATIVE
+                    mouse -> InputDevice.SOURCE_MOUSE
+                    else -> InputDevice.SOURCE_TOUCHSCREEN
+                },
                 0                                   // displayId
             )
             try {
