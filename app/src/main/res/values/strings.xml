@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VB Mouse</string>
+
+    <string name="mode_shizuku">Shizuku</string>
+    <string name="mode_root">Root (Magisk / KernelSU / APatch)</string>
+
+    <string name="overlay_permission">1 · Permissão de sobreposição</string>
+    <string name="overlay_already_granted">Sobreposição já autorizada</string>
+    <string name="overlay_permission_required">Ative a permissão \"Mostrar sobre outros apps\"</string>
+
+    <string name="auth_shizuku">2 · Autorizar Shizuku</string>
+    <string name="auth_root">2 · Autorizar Root</string>
+
+    <string name="sensitivity_label">Sensibilidade do mouse</string>
+    <string name="sensitivity_value">%1$s</string>
+
+    <string name="start_service">Iniciar</string>
+    <string name="stop_service">Parar</string>
+    <string name="service_started">Serviço iniciado</string>
+    <string name="service_stopped">Serviço parado</string>
+
+    <string name="status_template">Modo: %1$s\nSensibilidade: %2$s\nSobreposição: %3$s</string>
+    <string name="status_granted">Autorizada</string>
+    <string name="status_denied">Não autorizada</string>
+
+    <string name="checking_root">Verificando acesso root…</string>
+    <string name="root_granted">Root concedido</string>
+    <string name="root_denied">Root negado (verifique o gerenciador Magisk / KernelSU / APatch)</string>
+    <string name="root_not_available">Root indisponível</string>
+    <string name="root_injector_failed">Falha ao conectar ao injetor root</string>
+
+    <string name="shizuku_not_found">Shizuku não detectado</string>
+    <string name="shizuku_permission_required">Autorize o VB Mouse no Shizuku</string>
+    <string name="shizuku_already_granted">Shizuku já autorizado</string>
+    <string name="shizuku_granted">Permissão Shizuku concedida</string>
+    <string name="shizuku_denied">Permissão Shizuku negada</string>
+    <string name="waiting_for_shizuku">Aguardando o Shizuku…</string>
+
+    <string name="injector_ready">Injetor pronto</string>
+    <string name="camera_locked">Câmera presa — Alt / Esc / botão direito para soltar</string>
+    <string name="camera_free">Cursor livre</string>
+
+    <string name="notification_title">VB Mouse ativo</string>
+    <string name="notification_text">Captura de ponteiro para câmera infinita</string>
+    <string name="channel_name">Controle de sobreposição</string>
+
+    <string name="instructions">Dica: use o botão no topo, Alt esquerdo, Esc ou o botão direito do mouse para alternar a câmera. Botão esquerdo simula um toque rápido no centro.</string>
+</resources>
