@@ -17,6 +17,13 @@ const val REQ_NOTIFICATION_PERMISSION = 1002
 
 const val TAG = "VBMouse"
 
+// Control packets sent through the same 12-byte channel as input events.
+const val CTRL_SCREEN = 110   // x = width, y = height
+const val CTRL_START = 111    // x = sensitivity
+const val CTRL_STOP = 112
+const val CTRL_MIN = CTRL_SCREEN
+const val CTRL_MAX = CTRL_STOP
+
 /*
  * The AIDL signature and the 12-byte root packet stay unchanged: the extra
  * information (mouse button state + source) is packed into the high bits of

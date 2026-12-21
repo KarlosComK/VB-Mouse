@@ -6,7 +6,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.ComponentName
-import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
@@ -19,9 +18,6 @@ import android.os.Looper
 import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Gravity
-import android.view.KeyEvent
-import android.view.MotionEvent
-import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.Toast
@@ -30,79 +26,15 @@ import com.topjohnwu.superuser.Shell
 import rikka.shizuku.Shizuku
 import java.io.File
 
+/**
+ * The overlay is now just a discreet toggle button. Mouse handling happens in
+ * the privileged process (MouseBridge), which reads evdev and re-injects the
+ * mouse with an infinite-wrap right drag — no pointer capture, no focus theft.
+ */
 class OverlayService : Service() {
 
-    /**
-     * Small focusable window. With pointer capture it receives the physical mouse
-     * deltas, but as it occupies only a few pixels the synthetic events injected
-     * for Roblox are delivered to Roblox's window, not to ours.
-     */
-    private inner class CaptureView(context: Context) : View(context) {
-
-        private var lastEventKey = ""
-
-        override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-            if (keyCode == KeyEvent.KEYCODE_ALT_LEFT || keyCode == KeyEvent.KEYCODE_ESCAPE) {
-                toggleCamera()
-                return true
-            }
-            return super.onKeyDown(keyCode, event)
-        }
-
-        override fun onCapturedPointerEvent(event: MotionEvent): Boolean = handlePointer(event)
-
-        override fun onGenericMotionEvent(event: MotionEvent): Boolean = handlePointer(event)
-
-        private fun handlePointer(event: MotionEvent): Boolean {
-            val action = event.actionMasked
-            val button = event.actionButton
-            val state = event.buttonState
-            val axisDx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
-            val axisDy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
-            // Under pointer capture the relative movement is also exposed via getX/getY.
-            val dx = if (axisDx != 0f) axisDx else event.x
-            val dy = if (axisDy != 0f) axisDy else event.y
-
-            // Both callbacks may report the same event; deliver it only once.
-            val key = "${event.eventTime}:$action:$button:$dx:$dy"
-            if (key == lastEventKey) return true
-            lastEventKey = key
-
-            when (action) {
-                MotionEvent.ACTION_BUTTON_PRESS -> {
-                    when (button) {
-                        MotionEvent.BUTTON_SECONDARY -> startCameraDrag()
-                        MotionEvent.BUTTON_PRIMARY -> performPrimaryClick()
-                    }
-                }
-
-                MotionEvent.ACTION_BUTTON_RELEASE -> {
-                    if (button == MotionEvent.BUTTON_SECONDARY) stopCameraDrag()
-                }
-
-                MotionEvent.ACTION_DOWN -> {
-                    when {
-                        state and MotionEvent.BUTTON_SECONDARY != 0 -> startCameraDrag()
-                        state and MotionEvent.BUTTON_PRIMARY != 0 -> performPrimaryClick()
-                    }
-                }
-
-                MotionEvent.ACTION_UP -> {
-                    if (state and MotionEvent.BUTTON_SECONDARY != 0) stopCameraDrag()
-                }
-
-                MotionEvent.ACTION_MOVE -> {
-                    if (dx != 0f || dy != 0f) handleRelativeMove(dx, dy)
-                }
-            }
-            return true
-        }
-    }
-
     private lateinit var windowManager: WindowManager
-    private var captureView: CaptureView? = null
     private var toggleButton: Button? = null
-    private var captureParams: WindowManager.LayoutParams? = null
 
     private var injector: InjectorClient? = null
     private var shizukuArgs: Shizuku.UserServiceArgs? = null
@@ -114,9 +46,6 @@ class OverlayService : Service() {
     private var mode = MODE_SHIZUKU
     private var sensitivity = 1.5f
     private var cameraActive = false
-    private var dragging = false
-    private var virtualX = 0f
-    private var virtualY = 0f
     private var screenW = 0
     private var screenH = 0
 
@@ -131,19 +60,6 @@ class OverlayService : Service() {
             return
         }
 
-        val capture = CaptureView(this).apply {
-            isFocusable = true
-            isFocusableInTouchMode = true
-        }
-        val params = WindowManager.LayoutParams(
-            1, 1,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        ).apply { gravity = Gravity.TOP or Gravity.START }
-
         val buttonSize = (48 * resources.displayMetrics.density).toInt()
         val button = Button(this).apply {
             text = "◉"
@@ -152,7 +68,7 @@ class OverlayService : Service() {
             setBackgroundResource(R.drawable.bg_toggle)
             setOnClickListener { toggleCamera() }
         }
-        val buttonParams = WindowManager.LayoutParams(
+        val params = WindowManager.LayoutParams(
             buttonSize, buttonSize,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -166,11 +82,8 @@ class OverlayService : Service() {
         }
 
         try {
-            windowManager.addView(capture, params)
-            windowManager.addView(button, buttonParams)
-            captureView = capture
+            windowManager.addView(button, params)
             toggleButton = button
-            captureParams = params
         } catch (t: Throwable) {
             toast("Overlay failed: ${t.message}")
             stopSelf()
@@ -341,168 +254,18 @@ class OverlayService : Service() {
     }
 
     private fun activateCamera() {
-        val view = captureView ?: return
-        val params = captureParams ?: return
         if (cameraActive) return
-
-        // Keep it tiny: a fullscreen capture window would swallow Roblox's mouse.
-        // Keep FLAG_NOT_FOCUSABLE so the keyboard (WASD) stays with Roblox.
-        params.width = 8
-        params.height = 8
-        params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-        try {
-            windowManager.updateViewLayout(view, params)
-        } catch (t: Throwable) {
-            toast("Overlay update failed: ${t.message}")
-            return
-        }
-
         cameraActive = true
-        virtualX = screenW * 0.5f
-        virtualY = screenH * 0.5f
-        dragging = false
-
-        view.post {
-            try {
-                // No requestFocus(): taking focus would steal WASD from Roblox.
-                view.requestPointerCapture()
-                if (!view.hasPointerCapture()) {
-                    toast(getString(R.string.pointer_capture_failed))
-                }
-            } catch (t: Throwable) {
-                toast("Pointer capture failed: ${t.message}")
-            }
-        }
+        injector?.inject(CTRL_SCREEN, screenW.toFloat(), screenH.toFloat())
+        injector?.inject(CTRL_START, sensitivity, 0f)
         toast(getString(R.string.camera_locked))
     }
 
     private fun deactivateCamera() {
-        val view = captureView ?: return
-        val params = captureParams ?: return
         if (!cameraActive) return
-
-        stopCameraDrag()
         cameraActive = false
-        try {
-            view.releasePointerCapture()
-        } catch (_: Throwable) {
-        }
-        view.clearFocus()
-
-        params.width = 1
-        params.height = 1
-        params.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
-        try {
-            windowManager.updateViewLayout(view, params)
-        } catch (_: Throwable) {
-        }
+        injector?.inject(CTRL_STOP, 0f, 0f)
         toast(getString(R.string.camera_free))
-    }
-
-    private fun startCameraDrag() {
-        if (!cameraActive || dragging) return
-        dragging = true
-        // Non-primary buttons use ACTION_BUTTON_PRESS/RELEASE, with the button
-        // encoded in the action's high bits (getActionButton()).
-        injector?.inject(
-            encodeInput(
-                MotionEvent.ACTION_BUTTON_PRESS,
-                MotionEvent.BUTTON_SECONDARY,
-                true,
-                MotionEvent.BUTTON_SECONDARY
-            ),
-            virtualX,
-            virtualY
-        )
-    }
-
-    private fun stopCameraDrag() {
-        if (!dragging) return
-        dragging = false
-        injector?.inject(
-            encodeInput(
-                MotionEvent.ACTION_BUTTON_RELEASE,
-                0,
-                true,
-                MotionEvent.BUTTON_SECONDARY
-            ),
-            virtualX,
-            virtualY
-        )
-    }
-
-    private fun handleRelativeMove(dxRaw: Float, dyRaw: Float) {
-        if (!cameraActive) return
-        val dx = dxRaw * sensitivity
-        val dy = dyRaw * sensitivity
-        if (dx == 0f && dy == 0f) return
-
-        virtualX += dx
-        virtualY += dy
-
-        val margin = 80f
-        if (virtualX < margin || virtualX > screenW - margin ||
-            virtualY < margin || virtualY > screenH - margin
-        ) {
-            // End the right-button drag and restart at the centre so the next
-            // movement keeps rotating in the same direction instead of hitting
-            // the physical screen edge.
-            if (dragging) {
-                injector?.inject(
-                    encodeInput(
-                        MotionEvent.ACTION_BUTTON_RELEASE,
-                        0,
-                        true,
-                        MotionEvent.BUTTON_SECONDARY
-                    ),
-                    virtualX,
-                    virtualY
-                )
-            }
-            virtualX = screenW * 0.5f
-            virtualY = screenH * 0.5f
-            if (dragging) {
-                injector?.inject(
-                    encodeInput(
-                        MotionEvent.ACTION_BUTTON_PRESS,
-                        MotionEvent.BUTTON_SECONDARY,
-                        true,
-                        MotionEvent.BUTTON_SECONDARY
-                    ),
-                    virtualX,
-                    virtualY
-                )
-            }
-        } else if (dragging) {
-            injector?.inject(
-                encodeInput(MotionEvent.ACTION_MOVE, MotionEvent.BUTTON_SECONDARY, true),
-                virtualX,
-                virtualY
-            )
-        }
-    }
-
-    private fun performPrimaryClick() {
-        if (!cameraActive) return
-        val wasDragging = dragging
-        if (wasDragging) stopCameraDrag()
-
-        injector?.inject(
-            encodeInput(MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_PRIMARY, true),
-            virtualX,
-            virtualY
-        )
-        injector?.inject(
-            encodeInput(MotionEvent.ACTION_UP, MotionEvent.BUTTON_PRIMARY, true),
-            virtualX,
-            virtualY
-        )
-
-        if (wasDragging) startCameraDrag()
     }
 
     private fun toast(message: String) {
@@ -512,7 +275,7 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
-        if (cameraActive) deactivateCamera()
+        deactivateCamera()
         injector?.destroy()
         injector = null
 
@@ -536,9 +299,7 @@ class OverlayService : Service() {
             }
         }
 
-        captureView?.let { runCatching { windowManager.removeView(it) } }
         toggleButton?.let { runCatching { windowManager.removeView(it) } }
-        captureView = null
         toggleButton = null
         super.onDestroy()
     }

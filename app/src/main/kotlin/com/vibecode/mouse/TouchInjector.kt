@@ -34,9 +34,19 @@ object TouchInjector {
         injectMethod = method
     }
 
-    /** mode 0 == INPUT_EVENT_INJECTION_SYNC_NONE (asynchronous, lowest latency). */
+    /** Control codes (>= 110) are handled by MouseBridge; everything else is an event. */
     @Synchronized
     fun inject(packedAction: Int, posX: Float, posY: Float) {
+        if (packedAction in CTRL_MIN..CTRL_MAX) {
+            MouseBridge.handleControl(packedAction, posX, posY)
+            return
+        }
+        injectRaw(packedAction, posX, posY)
+    }
+
+    /** mode 0 == INPUT_EVENT_INJECTION_SYNC_NONE (asynchronous, lowest latency). */
+    @Synchronized
+    fun injectRaw(packedAction: Int, posX: Float, posY: Float) {
         try {
             ensureInitialized()
             val action = decodeAction(packedAction)
