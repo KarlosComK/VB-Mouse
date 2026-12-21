@@ -1,7 +1,6 @@
 package com.vibecode.mouse
 
 import android.view.InputDevice
-import android.view.MotionEvent
 import java.io.DataInputStream
 import java.io.File
 import java.io.FileInputStream
@@ -38,6 +37,7 @@ object MouseBridge {
 
     fun handleControl(code: Int, x: Float, y: Float) {
         when (code) {
+            CTRL_SCREEN -> TouchBridge.configure(x.toInt(), y.toInt())
             CTRL_START -> start(x)
             CTRL_STOP -> stop()
         }
@@ -46,14 +46,11 @@ object MouseBridge {
     @Synchronized
     private fun start(sens: Float) {
         if (running) return
-        if (!VirtualMouse.open()) {
-            android.util.Log.e(TAG, "Virtual mouse failed; aborting MouseBridge")
-            return
-        }
         sensitivity = sens.coerceIn(0.1f, 5.0f)
+        TouchBridge.start(sensitivity)
         running = true
         worker = Thread({ readLoop() }, "vb-evdev").apply { start() }
-        android.util.Log.i(TAG, "MouseBridge started (${sensitivity}x)")
+        android.util.Log.i(TAG, "MouseBridge started (${sensitivity}x, touch drag)")
     }
 
     @Synchronized
@@ -62,7 +59,7 @@ object MouseBridge {
         running = false
         worker?.interrupt()
         worker = null
-        VirtualMouse.close()
+        TouchBridge.stop()
         restoreDevices()
         android.util.Log.i(TAG, "MouseBridge stopped")
     }
@@ -74,7 +71,6 @@ object MouseBridge {
             android.util.Log.e(TAG, "No mouse found in /dev/input")
             Diag.write("evdev: nenhum mouse encontrado")
             running = false
-            VirtualMouse.close()
             return
         }
         disableMouseDevices()
@@ -94,7 +90,6 @@ object MouseBridge {
         }
         if (streams.isEmpty()) {
             running = false
-            VirtualMouse.close()
             restoreDevices()
             return
         }
@@ -119,12 +114,12 @@ object MouseBridge {
                         }
 
                         EV_KEY -> when (code) {
-                            BTN_LEFT -> VirtualMouse.setButton(MotionEvent.BUTTON_PRIMARY, value == 1)
-                            BTN_RIGHT -> VirtualMouse.setButton(MotionEvent.BUTTON_SECONDARY, value == 1)
+                            BTN_LEFT -> if (value == 1) TouchBridge.leftButton()
+                            BTN_RIGHT -> TouchBridge.rightButton(value == 1)
                         }
 
                         EV_SYN -> if (pendingDx != 0f || pendingDy != 0f) {
-                            VirtualMouse.move(pendingDx * sensitivity, pendingDy * sensitivity)
+                            TouchBridge.move(pendingDx, pendingDy)
                             pendingDx = 0f
                             pendingDy = 0f
                         }
@@ -136,7 +131,7 @@ object MouseBridge {
         }
 
         streams.forEach { runCatching { it.close() } }
-        VirtualMouse.close()
+        TouchBridge.stop()
         restoreDevices()
     }
 

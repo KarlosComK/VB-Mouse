@@ -27,7 +27,7 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
 5. Use o botão discreto no topo, **Alt esquerdo** ou **Esc** para ativar/desativar o modo câmera.
 6. Com a câmera ativa, **segure o botão direito do mouse** para girar: quando o cursor virtual chega perto da borda, o arrasto é reiniciado no centro, permitindo giros contínuos de 360°. O **botão esquerdo** é reencaminhado ao Roblox normalmente.
 
-> No Roblox em modo mouse/teclado (cursor visível, sem joystick na tela), o jogo usa eventos de mouse, não toques. O `requestPointerCapture()` falha nesse cenário sem roubar o foco (e, com foco, quebra o WASD). O MouseBridge lê o mouse real em `/dev/input/event*`, desativa o dispositivo físico e envia os deltas para um **mouse HID virtual criado em `/dev/uhid`**. O Roblox vê um mouse de verdade com eixos relativos, então a câmera continua girando quando o cursor chega à borda. Requer permissão para `/dev/uhid` (Root; no Shizuku o UID shell pode não conseguir). O mouse físico é restaurado ao parar.
+> O MouseBridge lê o mouse real em `/dev/input/event*` e desativa o dispositivo físico. O TouchBridge converte `REL_X/REL_Y` em eventos `SOURCE_TOUCHSCREEN` + `TOOL_TYPE_FINGER`, com `ACTION_DOWN` na zona direita, `ACTION_MOVE` contínuo e reinício do arrasto antes da borda (giro infinito). Não usa `requestPointerCapture()`, então o WASD continua indo para o Roblox. O mouse físico é restaurado ao parar.
 
 ## Arquitetura
 
@@ -38,8 +38,8 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
 | `RootInjectorServer.kt` | Entry point `main()` executado por `app_process` via `Shell.cmd` da libsu |
 | `InjectorClient.kt` | Cliente Binder (Shizuku) e cliente `LocalSocket` 12 bytes (Root) |
 | `TouchInjector.kt` | Reflexão em `InputManager.injectInputEvent` com modo assíncrono `0` |
-| `VirtualMouse.kt` | Cria um mouse HID real via `/dev/uhid` (relatório de 3 botões + eixos relativos) |
-| `MouseBridge.kt` | Lê o mouse em `/dev/input/event*`, desativa o dispositivo físico e repassa os deltas ao mouse virtual |
+| `TouchBridge.kt` | Transforma os deltas do mouse em arrasto de dedo (`SOURCE_TOUCHSCREEN` + `TOOL_TYPE_FINGER`) com wrap na borda |
+| `MouseBridge.kt` | Lê o mouse em `/dev/input/event*`, desativa o dispositivo físico e repassa os deltas ao TouchBridge |
 | `OverlayService.kt` | Overlay com botão discreto; envia `CTRL_SCREEN/START/STOP` ao processo privilegiado |
 
 ### IPC Root
