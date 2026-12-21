@@ -38,12 +38,12 @@
     <string name="waiting_for_shizuku">Aguardando o Shizuku…</string>
 
     <string name="injector_ready">Injetor pronto</string>
-    <string name="camera_locked">Câmera presa — Alt / Esc / botão direito para soltar</string>
+    <string name="camera_locked">Câmera ativa — segure o botão direito para girar</string>
     <string name="camera_free">Cursor livre</string>
 
     <string name="notification_title">VB Mouse ativo</string>
     <string name="notification_text">Captura de ponteiro para câmera infinita</string>
     <string name="channel_name">Controle de sobreposição</string>
 
-    <string name="instructions">Dica: use o botão no topo, Alt esquerdo, Esc ou o botão direito do mouse para alternar a câmera. Botão esquerdo simula um toque rápido no centro.</string>
+    <string name="instructions">Dica: use o botão no topo, Alt esquerdo ou Esc para ativar/desativar. Com a câmera ativa, segure o botão direito do mouse para girar infinitamente; o botão esquerdo continua clicando normalmente.</string>
 </resources>

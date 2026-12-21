@@ -32,7 +32,14 @@ import java.io.File
 
 class OverlayService : Service() {
 
+    /**
+     * Small focusable window. With pointer capture it receives the physical mouse
+     * deltas, but as it occupies only a few pixels the synthetic events injected
+     * for Roblox are delivered to Roblox's window, not to ours.
+     */
     private inner class CaptureView(context: Context) : View(context) {
+
+        private var lastEventKey = ""
 
         override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
             if (keyCode == KeyEvent.KEYCODE_ALT_LEFT || keyCode == KeyEvent.KEYCODE_ESCAPE) {
@@ -42,27 +49,49 @@ class OverlayService : Service() {
             return super.onKeyDown(keyCode, event)
         }
 
-        override fun onCapturedPointerEvent(event: MotionEvent): Boolean {
+        override fun onCapturedPointerEvent(event: MotionEvent): Boolean = handlePointer(event)
+
+        override fun onGenericMotionEvent(event: MotionEvent): Boolean = handlePointer(event)
+
+        private fun handlePointer(event: MotionEvent): Boolean {
             val action = event.actionMasked
-            val secondary = event.buttonState and MotionEvent.BUTTON_SECONDARY != 0
-            val primary = event.buttonState and MotionEvent.BUTTON_PRIMARY != 0
-
-            if (action == MotionEvent.ACTION_BUTTON_PRESS || action == MotionEvent.ACTION_DOWN) {
-                when {
-                    secondary -> {
-                        toggleCamera()
-                        return true
-                    }
-                    primary -> {
-                        performPrimaryClick()
-                        return true
-                    }
-                }
-            }
-
+            val button = event.actionButton
+            val state = event.buttonState
             val dx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
             val dy = event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)
-            if (dx != 0f || dy != 0f) handleRelativeMove(dx, dy)
+
+            // Both callbacks may report the same event; deliver it only once.
+            val key = "${event.eventTime}:$action:$button:$dx:$dy"
+            if (key == lastEventKey) return true
+            lastEventKey = key
+
+            when (action) {
+                MotionEvent.ACTION_BUTTON_PRESS -> {
+                    when (button) {
+                        MotionEvent.BUTTON_SECONDARY -> startCameraDrag()
+                        MotionEvent.BUTTON_PRIMARY -> performPrimaryClick()
+                    }
+                }
+
+                MotionEvent.ACTION_BUTTON_RELEASE -> {
+                    if (button == MotionEvent.BUTTON_SECONDARY) stopCameraDrag()
+                }
+
+                MotionEvent.ACTION_DOWN -> {
+                    when {
+                        state and MotionEvent.BUTTON_SECONDARY != 0 -> startCameraDrag()
+                        state and MotionEvent.BUTTON_PRIMARY != 0 -> performPrimaryClick()
+                    }
+                }
+
+                MotionEvent.ACTION_UP -> {
+                    if (state and MotionEvent.BUTTON_SECONDARY != 0) stopCameraDrag()
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    if (dx != 0f || dy != 0f) handleRelativeMove(dx, dy)
+                }
+            }
             return true
         }
     }
@@ -82,6 +111,7 @@ class OverlayService : Service() {
     private var mode = MODE_SHIZUKU
     private var sensitivity = 1.5f
     private var cameraActive = false
+    private var dragging = false
     private var virtualX = 0f
     private var virtualY = 0f
     private var screenW = 0
@@ -312,9 +342,11 @@ class OverlayService : Service() {
         val params = captureParams ?: return
         if (cameraActive) return
 
-        params.width = WindowManager.LayoutParams.MATCH_PARENT
-        params.height = WindowManager.LayoutParams.MATCH_PARENT
-        params.flags = WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        // Keep it tiny: a fullscreen capture window would swallow Roblox's mouse.
+        params.width = 8
+        params.height = 8
+        params.flags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
         try {
             windowManager.updateViewLayout(view, params)
         } catch (t: Throwable) {
@@ -323,9 +355,9 @@ class OverlayService : Service() {
         }
 
         cameraActive = true
-        virtualX = screenW * 0.72f
-        virtualY = screenH * 0.50f
-        injector?.inject(MotionEvent.ACTION_DOWN, virtualX, virtualY)
+        virtualX = screenW * 0.5f
+        virtualY = screenH * 0.5f
+        dragging = false
 
         view.post {
             view.requestFocus()
@@ -343,7 +375,7 @@ class OverlayService : Service() {
         val params = captureParams ?: return
         if (!cameraActive) return
 
-        injector?.inject(MotionEvent.ACTION_UP, virtualX, virtualY)
+        stopCameraDrag()
         cameraActive = false
         try {
             view.releasePointerCapture()
@@ -363,6 +395,26 @@ class OverlayService : Service() {
         toast(getString(R.string.camera_free))
     }
 
+    private fun startCameraDrag() {
+        if (!cameraActive || dragging) return
+        dragging = true
+        injector?.inject(
+            encodeInput(MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_SECONDARY, true),
+            virtualX,
+            virtualY
+        )
+    }
+
+    private fun stopCameraDrag() {
+        if (!dragging) return
+        dragging = false
+        injector?.inject(
+            encodeInput(MotionEvent.ACTION_UP, MotionEvent.BUTTON_SECONDARY, true),
+            virtualX,
+            virtualY
+        )
+    }
+
     private fun handleRelativeMove(dxRaw: Float, dyRaw: Float) {
         if (!cameraActive) return
         val dx = dxRaw * sensitivity
@@ -372,36 +424,55 @@ class OverlayService : Service() {
         virtualX += dx
         virtualY += dy
 
-        val leftLimit = screenW * 0.35f
-        val rightLimit = screenW - 80f
-        val topLimit = 80f
-        val bottomLimit = screenH - 80f
-
-        if (virtualX < leftLimit || virtualX > rightLimit ||
-            virtualY < topLimit || virtualY > bottomLimit
+        val margin = 80f
+        if (virtualX < margin || virtualX > screenW - margin ||
+            virtualY < margin || virtualY > screenH - margin
         ) {
-            // Wrap around: lift the finger and start a fresh drag at the right zone.
-            injector?.inject(MotionEvent.ACTION_UP, virtualX, virtualY)
-            virtualX = screenW * 0.72f
-            virtualY = screenH * 0.50f
-            injector?.inject(MotionEvent.ACTION_DOWN, virtualX, virtualY)
-        } else {
-            injector?.inject(MotionEvent.ACTION_MOVE, virtualX, virtualY)
+            // End the right-button drag and restart at the centre so the next
+            // movement keeps rotating in the same direction instead of hitting
+            // the physical screen edge.
+            if (dragging) {
+                injector?.inject(
+                    encodeInput(MotionEvent.ACTION_UP, MotionEvent.BUTTON_SECONDARY, true),
+                    virtualX,
+                    virtualY
+                )
+            }
+            virtualX = screenW * 0.5f
+            virtualY = screenH * 0.5f
+            if (dragging) {
+                injector?.inject(
+                    encodeInput(MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_SECONDARY, true),
+                    virtualX,
+                    virtualY
+                )
+            }
+        } else if (dragging) {
+            injector?.inject(
+                encodeInput(MotionEvent.ACTION_MOVE, MotionEvent.BUTTON_SECONDARY, true),
+                virtualX,
+                virtualY
+            )
         }
     }
 
     private fun performPrimaryClick() {
         if (!cameraActive) return
-        injector?.inject(MotionEvent.ACTION_UP, virtualX, virtualY)
+        val wasDragging = dragging
+        if (wasDragging) stopCameraDrag()
 
-        val centerX = screenW * 0.5f
-        val centerY = screenH * 0.5f
-        injector?.inject(MotionEvent.ACTION_DOWN, centerX, centerY)
-        injector?.inject(MotionEvent.ACTION_UP, centerX, centerY)
+        injector?.inject(
+            encodeInput(MotionEvent.ACTION_DOWN, MotionEvent.BUTTON_PRIMARY, true),
+            virtualX,
+            virtualY
+        )
+        injector?.inject(
+            encodeInput(MotionEvent.ACTION_UP, MotionEvent.BUTTON_PRIMARY, true),
+            virtualX,
+            virtualY
+        )
 
-        virtualX = screenW * 0.72f
-        virtualY = screenH * 0.50f
-        injector?.inject(MotionEvent.ACTION_DOWN, virtualX, virtualY)
+        if (wasDragging) startCameraDrag()
     }
 
     private fun toast(message: String) {

@@ -8,10 +8,8 @@ import android.view.MotionEvent
 import java.lang.reflect.Method
 
 /**
- * Privileged touch injection shared by the Shizuku user service and the root process.
- *
- * Both processes run outside the normal app sandbox, so the hidden InputManager API
- * is reachable through reflection (no non-SDK restrictions in shell/root processes).
+ * Privileged input injection shared by the Shizuku user service and the root process.
+ * The packed action carries source (mouse/touch) and button state.
  */
 object TouchInjector {
 
@@ -38,18 +36,21 @@ object TouchInjector {
 
     /** mode 0 == INPUT_EVENT_INJECTION_SYNC_NONE (asynchronous, lowest latency). */
     @Synchronized
-    fun inject(action: Int, posX: Float, posY: Float) {
+    fun inject(packedAction: Int, posX: Float, posY: Float) {
         try {
             ensureInitialized()
+            val action = decodeAction(packedAction)
+            val buttons = decodeButtons(packedAction)
+            val mouse = isMouseInput(packedAction)
+
             val now = SystemClock.uptimeMillis()
             if (action == MotionEvent.ACTION_DOWN || downTime == 0L) {
                 downTime = now
             }
 
-            // PointerProperties is the public way to force TOOL_TYPE_FINGER.
             val properties = MotionEvent.PointerProperties().apply {
                 id = 0
-                toolType = MotionEvent.TOOL_TYPE_FINGER
+                toolType = if (mouse) MotionEvent.TOOL_TYPE_MOUSE else MotionEvent.TOOL_TYPE_FINGER
             }
             val coords = MotionEvent.PointerCoords().apply {
                 x = posX
@@ -66,12 +67,12 @@ object TouchInjector {
                 arrayOf(properties),
                 arrayOf(coords),
                 0,                                  // metaState
-                0,                                  // buttonState
+                buttons,                            // buttonState
                 1f,                                 // xPrecision
                 1f,                                 // yPrecision
                 0,                                  // deviceId
                 0,                                  // edgeFlags
-                InputDevice.SOURCE_TOUCHSCREEN,
+                if (mouse) InputDevice.SOURCE_MOUSE else InputDevice.SOURCE_TOUCHSCREEN,
                 0                                   // displayId
             )
             try {
@@ -80,7 +81,7 @@ object TouchInjector {
                 event.recycle()
             }
         } catch (t: Throwable) {
-            Log.e(TAG, "injectInputEvent failed (action=$action x=$posX y=$posY)", t)
+            Log.e(TAG, "injectInputEvent failed (action=$packedAction x=$posX y=$posY)", t)
         }
     }
 

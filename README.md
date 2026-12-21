@@ -24,8 +24,10 @@ APK: `app/build/outputs/apk/debug/app-debug.apk`
    - Shizuku: concede a permissão do app no gerenciador Shizuku.
    - Root: o popup do Magisk/KernelSU/APatch aparece. No KernelSU/APatch, se não aparecer, autorize o VB Mouse manualmente no gerenciador.
 4. Ajuste a sensibilidade (0.1x – 5.0x, padrão 1.5x) e toque em **Iniciar**.
-5. Use o botão discreto no topo, **Alt esquerdo**, **Esc** ou o **botão direito do mouse** para prender/soltar a câmera.
-6. Com a câmera presa, o **botão esquerdo** simula um toque rápido no centro e retoma o arrasto.
+5. Use o botão discreto no topo, **Alt esquerdo** ou **Esc** para ativar/desativar o modo câmera.
+6. Com a câmera ativa, **segure o botão direito do mouse** para girar: quando o cursor virtual chega perto da borda, o arrasto é reiniciado no centro, permitindo giros contínuos de 360°. O **botão esquerdo** é reencaminhado ao Roblox normalmente.
+
+> No Roblox em modo mouse/teclado (cursor visível, sem joystick na tela), o jogo usa eventos de `SOURCE_MOUSE`, não toques. Por isso a janela de captura permanece com apenas alguns pixels: ela lê os deltas do mouse físico, mas não cobre o Roblox. Os eventos sintéticos são injetados com `SOURCE_MOUSE` + `BUTTON_SECONDARY`.
 
 ## Arquitetura
 
