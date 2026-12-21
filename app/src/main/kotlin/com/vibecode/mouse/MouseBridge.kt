@@ -20,6 +20,7 @@ object MouseBridge {
     private const val EV_SYN = 0
     private const val EV_KEY = 1
     private const val EV_REL = 2
+    private const val EV_ABS = 3
     private const val REL_X = 0x00
     private const val REL_Y = 0x01
     private const val BTN_LEFT = 0x110
@@ -158,8 +159,8 @@ object MouseBridge {
                 when {
                     line.startsWith("B: EV=") -> {
                         val mask = line.substringAfter("=").trim().toLong(16)
-                        hasRel = mask and (1L shl EV_REL) != 0
-                        hasAbs = mask and (1L shl EV_ABS) != 0
+                        hasRel = mask and (1L shl EV_REL) != 0L
+                        hasAbs = mask and (1L shl EV_ABS) != 0L
                     }
 
                     line.startsWith("H: Handlers=") -> {
