@@ -69,6 +69,7 @@ class OverlayService : Service() {
 
         ensureToggleButton()
         mainHandler.postDelayed(buttonWatcher, 2_000L)
+        Diag.write("app: overlay criado")
     }
 
     /** Re-creates the floating button if the window was removed or the game covered it. */
@@ -118,6 +119,7 @@ class OverlayService : Service() {
         refreshScreenSize()
         ensureToggleButton()
         startAsForeground()
+        Diag.write("app: servico iniciado modo=$mode sens=$sensitivity")
 
         when (mode) {
             MODE_ROOT -> connectRootInjector()
@@ -165,6 +167,7 @@ class OverlayService : Service() {
                 override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
                     if (service == null) return
                     injector = ShizukuInjectorClient(service)
+                    Diag.write("app: Shizuku injector conectado")
                     toast(getString(R.string.injector_ready))
                 }
 
@@ -205,6 +208,7 @@ class OverlayService : Service() {
                 if (client.connect()) {
                     mainHandler.post {
                         injector = client
+                        Diag.write("app: Root injector conectado")
                         toast(getString(R.string.injector_ready))
                     }
                 } else {
@@ -283,6 +287,7 @@ class OverlayService : Service() {
     private fun activateCamera() {
         if (cameraActive) return
         cameraActive = true
+        Diag.write("app: camera ativada injector=${injector != null}")
         injector?.inject(CTRL_SCREEN, screenW.toFloat(), screenH.toFloat())
         injector?.inject(CTRL_START, sensitivity, 0f)
         toast(getString(R.string.camera_locked))
