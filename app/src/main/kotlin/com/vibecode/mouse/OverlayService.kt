@@ -162,6 +162,7 @@ class OverlayService : Service() {
                 .daemon(false)
                 .processNameSuffix("input")
                 .debuggable(false)
+                .tag("vbmouse-v2")
                 .version(BuildConfig.VERSION_CODE)
             val connection = object : ServiceConnection {
                 override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -197,8 +198,7 @@ class OverlayService : Service() {
 
                 val apkPath = applicationInfo.sourceDir
                 val socketPath = File(cacheDir, "injector.sock").absolutePath
-                val killCmd = "pkill -f 'app_process /system/bin com\\.vibecode\\.mouse\\.RootInjectorServer'"
-                Shell.cmd(killCmd).exec()
+                Shell.cmd(KILL_ROOT_SERVER).exec()
                 Shell.cmd(
                     "CLASSPATH=$apkPath app_process /system/bin " +
                         "${RootInjectorServer::class.java.name} $socketPath"
@@ -325,9 +325,7 @@ class OverlayService : Service() {
 
         if (mode == MODE_ROOT) {
             try {
-                Shell.cmd(
-                    "pkill -f 'app_process /system/bin com\\.vibecode\\.mouse\\.RootInjectorServer'"
-                ).submit()
+                Shell.cmd(KILL_ROOT_SERVER).submit()
             } catch (_: Throwable) {
             }
         }

@@ -20,6 +20,7 @@ object RootInjectorServer {
     @JvmStatic
     fun main(args: Array<String>) {
         Log.i(TAG_ROOT, "Root injector server starting (args=${args.size})")
+        Diag.write("root: servidor iniciado v2")
 
         val servers = ArrayList<LocalServerSocket>(2)
 

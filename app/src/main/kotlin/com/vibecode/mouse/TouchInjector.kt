@@ -38,6 +38,7 @@ object TouchInjector {
     @Synchronized
     fun inject(packedAction: Int, posX: Float, posY: Float) {
         if (packedAction in CTRL_MIN..CTRL_MAX) {
+            Diag.write("ctrl: recebido code=$packedAction x=$posX y=$posY")
             MouseBridge.handleControl(packedAction, posX, posY)
             return
         }

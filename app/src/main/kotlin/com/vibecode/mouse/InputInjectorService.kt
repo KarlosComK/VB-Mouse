@@ -11,6 +11,11 @@ import android.util.Log
  */
 class InputInjectorService : Service() {
 
+    override fun onCreate() {
+        super.onCreate()
+        Diag.write("shizuku: user service criado v2")
+    }
+
     private val binder = object : IInputInjector.Stub() {
         override fun injectTouch(action: Int, x: Float, y: Float) {
             TouchInjector.inject(action, x, y)
