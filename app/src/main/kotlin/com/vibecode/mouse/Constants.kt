@@ -10,7 +10,7 @@ const val EXTRA_SENSITIVITY = "sensitivity"
 const val SOCKET_NAME = "vb_mouse_injector_v2"
 
 /** Kills only stale instances of our own app_process, not every app_process. */
-const val KILL_ROOT_SERVER = """for p in $(pidof app_process); do grep -q RootInjectorServer /proc/$p/cmdline 2>/dev/null && kill -9 $p; done"""
+const val KILL_ROOT_SERVER = "for p in \$(pidof app_process); do grep -q RootInjectorServer /proc/\$p/cmdline 2>/dev/null && kill -9 \$p; done"
 
 const val NOTIFICATION_ID = 1001
 const val CHANNEL_ID = "vb_mouse_overlay"
